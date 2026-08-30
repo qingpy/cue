@@ -25,7 +25,7 @@ struct Form {
     height: f32,
     base_url: String,
     model: String,
-    reasoning: bool,
+    reasoning: String,
     secret: String,
     dav_url: String,
     dav_user: String,
@@ -38,7 +38,7 @@ struct FormAction {
     name: String,
     prompt: String,
     model: String,
-    reasoning: Option<bool>,
+    reasoning: Option<String>,
     base_url: Option<String>,
     api_key: Option<String>,
     key: Option<String>,
@@ -392,7 +392,8 @@ impl App {
         cfg.height = f.height.clamp(150.0, 2000.0);
         cfg.api.base_url = f.base_url.trim().to_string();
         cfg.api.model = f.model.trim().to_string();
-        cfg.api.reasoning = f.reasoning;
+        let global_r = f.reasoning.trim().to_string();
+        cfg.api.reasoning = global_r.clone();
         cfg.webdav.url = f.dav_url.trim().to_string();
         cfg.webdav.user = f.dav_user.trim().to_string();
         // unnamed actions can't be saved; they stay in the form for naming
@@ -408,8 +409,10 @@ impl App {
                     let m = a.model.trim();
                     (!m.is_empty()).then(|| m.to_string())
                 },
-                // an override equal to the global collapses to inherit
-                reasoning: a.reasoning.filter(|v| *v != f.reasoning),
+                reasoning: a
+                    .reasoning
+                    .map(|s| s.trim().to_string())
+                    .filter(|v| !v.is_empty() && *v != global_r),
                 base_url: a.base_url,
                 api_key: a.api_key,
                 key: a.key,

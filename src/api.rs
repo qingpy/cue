@@ -15,8 +15,8 @@ pub struct Endpoint {
     pub base_url: String,
     pub api_key: String,
     pub model: String,
-    /// true = model default, false = disabled
-    pub reasoning: bool,
+    /// empty = provider default; "off"/"false" = disabled; else effort
+    pub reasoning: String,
 }
 
 pub fn tls_agent(
@@ -59,9 +59,11 @@ pub fn stream(
         };
         let url = format!("{}/chat/completions", ep.base_url.trim_end_matches('/'));
         let mut body = serde_json::json!({ "model": ep.model, "messages": messages, "stream": true });
-        // OpenRouter-style disable; enabled = leave the provider default
-        if !ep.reasoning {
+        let r = ep.reasoning.trim();
+        if r.eq_ignore_ascii_case("off") || r.eq_ignore_ascii_case("false") {
             body["reasoning"] = serde_json::json!({ "enabled": false });
+        } else if !r.is_empty() {
+            body["reasoning"] = serde_json::json!({ "effort": r });
         }
         let resp = agent
             .post(&url)

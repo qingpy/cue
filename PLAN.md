@@ -24,12 +24,13 @@ style: no rounded corners, hairline borders, Segoe UI + system CJK fallback.
   for multi-turn. Esc/×/focus-loss hides; Esc first unfocuses a field.
 - Settings window (regular, non-topmost, fixed 560x600, opened from tray):
   hotkey, start at login, window size, API (base_url / key / model / global
-  reasoning toggle), actions (name, per-action reasoning override, model
+  reasoning effort), actions (name, per-action reasoning override, model
   override, prompt folded to one line until clicked), WebDAV backup/restore.
   Save keeps the window open; unsaved drafts survive hotkey activations.
   Changing the hotkey restarts the app to re-register it.
-- Reasoning: checkbox per action inheriting the global; off sends
-  OpenRouter-style `reasoning: {enabled: false}`, on sends nothing.
+- Reasoning: typed effort string per action inheriting the global; empty
+  sends nothing, `off` sends OpenRouter-style `reasoning: {enabled: false}`,
+  anything else sends `reasoning: {effort: "..."}`. Old bools still load.
 - WebDAV: each backup uploads a timestamped `cue-settings-YYYYMMDD-HHMMSS.toml`
   (sanitized: inline keys stripped) to a folder URL with Basic auth; restore
   lists the folder (PROPFIND) and offers a picker, validates before

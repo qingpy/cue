@@ -12,6 +12,7 @@ base_url = "https://openrouter.ai/api/v1"
 model    = "openai/gpt-4o-mini"
 # api key: put it in the secrets file (see key below), or inline: api_key = "sk-..."
 key      = "default"
+# reasoning = "low"   # effort; omit = provider default; "off" = disabled
 
 [[actions]]
 name   = "translate"
@@ -82,13 +83,13 @@ pub struct Api {
     pub key: String,
     #[serde(default)]
     pub model: String,
-    /// true = model default, false = disabled; per-action override wins
+    /// empty = provider default; "off" = disabled; anything else is effort
     #[serde(
-        default = "d_true",
+        default,
         deserialize_with = "de_reasoning",
-        skip_serializing_if = "is_true"
+        skip_serializing_if = "String::is_empty"
     )]
-    pub reasoning: bool,
+    pub reasoning: String,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -103,38 +104,34 @@ pub struct Action {
     pub api_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    /// None = inherit the global setting; tolerates the old string form
+    /// None = inherit the global setting; old bools still load
     #[serde(
         default,
         deserialize_with = "de_reasoning_opt",
         skip_serializing_if = "Option::is_none"
     )]
-    pub reasoning: Option<bool>,
+    pub reasoning: Option<String>,
 }
 
-fn d_true() -> bool {
-    true
-}
-fn is_true(b: &bool) -> bool {
-    *b
+fn de_reasoning_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    de_reasoning(d).map(|s| if s.is_empty() { None } else { Some(s) })
 }
 
-fn de_reasoning_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
-    de_reasoning(d).map(Some)
-}
-
-fn de_reasoning<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+fn de_reasoning<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     struct V;
     impl serde::de::Visitor<'_> for V {
-        type Value = bool;
+        type Value = String;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
             f.write_str("bool or string")
         }
-        fn visit_bool<E>(self, v: bool) -> Result<bool, E> {
-            Ok(v)
+        fn visit_bool<E>(self, v: bool) -> Result<String, E> {
+            Ok(if v { String::new() } else { "off".into() })
         }
-        fn visit_str<E>(self, v: &str) -> Result<bool, E> {
-            Ok(!(v.eq_ignore_ascii_case("off") || v.eq_ignore_ascii_case("false")))
+        fn visit_str<E>(self, v: &str) -> Result<String, E> {
+            Ok(v.trim().into())
+        }
+        fn visit_string<E>(self, v: String) -> Result<String, E> {
+            Ok(v.trim().into())
         }
     }
     d.deserialize_any(V)
@@ -176,7 +173,10 @@ impl Config {
             base_url: action.base_url.clone().unwrap_or_else(|| self.api.base_url.clone()),
             api_key,
             model: action.model.clone().unwrap_or_else(|| self.api.model.clone()),
-            reasoning: action.reasoning.unwrap_or(self.api.reasoning),
+            reasoning: action
+                .reasoning
+                .clone()
+                .unwrap_or_else(|| self.api.reasoning.clone()),
         }
     }
 }

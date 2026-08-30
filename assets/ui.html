@@ -60,6 +60,7 @@ input[type=number] { width: 64px; }
 
 #sform { flex: 1; overflow-y: auto; min-height: 0; }
 .arow input.aname { width: 110px; flex: none; }
+input.areason { width: 90px; flex: none; }
 #dwrap { position: relative; }
 #dmenu { position: absolute; top: 100%; left: 0; min-width: 180px; background: #fff; border: 1px solid #a0a09b; z-index: 9; max-height: 200px; overflow-y: auto; }
 #dmenu div { padding: 3px 8px; cursor: pointer; font-size: 13px; }
@@ -102,7 +103,7 @@ input[type=number] { width: 64px; }
     <div class="row"><input id="s_base" placeholder="base_url, e.g. https://openrouter.ai/api/v1"></div>
     <div class="row"><input id="s_secret" type="password" placeholder="api key (stored in %APPDATA%\cue, outside the project)"></div>
     <div class="row">
-      <label><input type="checkbox" id="s_reason"> reasoning</label>
+      <input id="s_reason" class="areason" placeholder="reasoning">
       <input id="s_model" placeholder="model, e.g. openai/gpt-4o-mini">
     </div>
     <div class="sect">ACTIONS</div>
@@ -222,7 +223,7 @@ function settings(cfg, force) {
   $('s_hotkey').value = cfg.hotkey; $('s_autostart').checked = cfg.autostart;
   $('s_width').value = cfg.width; $('s_height').value = cfg.height;
   $('s_base').value = cfg.base_url; $('s_secret').value = cfg.secret;
-  $('s_reason').checked = cfg.reasoning; $('s_model').value = cfg.model;
+  $('s_reason').value = cfg.reasoning || ''; $('s_model').value = cfg.model;
   $('s_durl').value = cfg.dav_url; $('s_duser').value = cfg.dav_user; $('s_dpass').value = cfg.dav_pass;
   $('acts').innerHTML = '';
   cfg.actions.forEach(addAction);
@@ -253,12 +254,12 @@ const davCred = () => ({ url: $('s_durl').value, user: $('s_duser').value, pass:
 function addAction(a) {
   const row = document.createElement('div');
   row.className = 'arow';
-  row.dataset.r = a.reasoning === null || a.reasoning === undefined ? '' : String(a.reasoning);
+  row.dataset.r = a.reasoning == null || a.reasoning === '' ? '' : String(a.reasoning);
   row.dataset.extra = JSON.stringify({ base_url: a.base_url, api_key: a.api_key, key: a.key });
   row.innerHTML = '<div class="row">' +
     '<input class="aname" placeholder="name">' +
     '<button class="adel">x</button>' +
-    '<label><input type="checkbox" class="areason"> reasoning</label>' +
+    '<input class="areason" placeholder="reasoning">' +
     '<input class="amodel" placeholder="model override (optional)">' +
     '</div>' +
     '<input class="aprev" placeholder="prompt; {{text}} = captured text">' +
@@ -268,9 +269,9 @@ function addAction(a) {
   row.querySelector('.amodel').value = a.model || '';
   row.querySelector('.aprompt').value = a.prompt;
   row.querySelector('.aprev').value = firstLine(a.prompt);
-  const cb = row.querySelector('.areason');
-  cb.checked = row.dataset.r === '' ? $('s_reason').checked : row.dataset.r === 'true';
-  cb.onchange = () => { row.dataset.r = String(cb.checked); };
+  const r = row.querySelector('.areason');
+  r.value = row.dataset.r;
+  r.addEventListener('input', () => { row.dataset.r = r.value.trim(); });
   row.querySelector('.adel').onclick = () => { row.remove(); dirty = true; };
   foldPair(row.querySelector('.aprev'), row.querySelector('.aprompt'));
   $('acts').appendChild(row);
@@ -281,7 +282,7 @@ function collect() {
     hotkey: $('s_hotkey').value, autostart: $('s_autostart').checked,
     width: +$('s_width').value || 560, height: +$('s_height').value || 600,
     base_url: $('s_base').value, model: $('s_model').value,
-    reasoning: $('s_reason').checked, secret: $('s_secret').value,
+    reasoning: $('s_reason').value.trim(), secret: $('s_secret').value,
     dav_url: $('s_durl').value, dav_user: $('s_duser').value, dav_pass: $('s_dpass').value,
     actions: [...document.querySelectorAll('.arow')].map(row => {
       const extra = JSON.parse(row.dataset.extra || '{}');
@@ -289,7 +290,7 @@ function collect() {
         name: row.querySelector('.aname').value,
         prompt: row.querySelector('.aprompt').value,
         model: row.querySelector('.amodel').value,
-        reasoning: row.dataset.r === '' ? null : row.dataset.r === 'true',
+        reasoning: row.dataset.r === '' ? null : row.dataset.r,
         base_url: extra.base_url || null, api_key: extra.api_key || null, key: extra.key || null,
       };
     }),
@@ -311,12 +312,6 @@ $('s_restore').onclick = () => {
     $('dmenu').hidden = true;
   }
 };
-// global reasoning toggle refreshes rows that inherit it
-$('s_reason').addEventListener('change', () => {
-  document.querySelectorAll('.arow').forEach(row => {
-    if (row.dataset.r === '') row.querySelector('.areason').checked = $('s_reason').checked;
-  });
-});
 $('sform').addEventListener('input', () => { dirty = true; });
 
 // ---------- global ----------
