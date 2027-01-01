@@ -87,7 +87,10 @@ pub fn spawn(
             let send = send.clone();
             GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
                 if e.state == HotKeyState::Pressed && Some(e.id) == main_id {
-                    let text = capture::grab_selection().unwrap_or_default();
+                    let text = config::load()
+                        .ok()
+                        .and_then(|(c, _)| capture::grab_selection(&c.copy_keys))
+                        .unwrap_or_default();
                     let at = capture::cursor_pos().unwrap_or((300, 300));
                     send(Msg::Activate(text), Some(at), cfg_size(), true);
                 }

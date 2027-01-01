@@ -16,8 +16,11 @@ style: no rounded corners, hairline borders, Segoe UI + system CJK fallback.
   (Code.exe / Code - Insiders.exe) is special-cased: with editor a11y off,
   Monaco's text pattern lies empty, so those processes use Ctrl+C plus VS
   Code's `vscode-editor-data` (`isFromEmptySelection`) to tell real selection
-  from a caret-only line copy; integrated terminal focus skips Ctrl+C. Then
-  shows the window at the cursor on the cursor's monitor and messages the UI.
+  from a caret-only line copy; integrated terminal focus skips Ctrl+C. Apps
+  listed in `[copy_keys]` (exe name = key, e.g. `pebrel = "ctrl+shift+c"`) get
+  that key in place of Ctrl+C, and `""` sends nothing; this suits terminals
+  without UIA text, where Ctrl+C interrupts the shell. Then shows the window
+  at the cursor on the cursor's monitor and messages the UI.
 - Assist window (topmost, per-desktop): captured text on top (empty = input
   focused for typing), actions as numbered buttons (`1`-`9`, click, or Enter
   for action 1), streamed Markdown response, copy button, follow-up input

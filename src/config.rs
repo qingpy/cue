@@ -37,6 +37,10 @@ prompt = "{{text}}"
 # base_url = "..."
 # key      = "..."   # a name in the secrets file
 # api_key  = "..."   # or an inline key
+
+# key that copies in an app, by exe name; "" = send nothing (default: ctrl+c)
+# [copy_keys]
+# myterminal = "ctrl+insert"
 "#;
 
 #[derive(Deserialize, Serialize, Clone, Default)]
@@ -53,6 +57,9 @@ pub struct Config {
     pub api: Api,
     #[serde(default, skip_serializing_if = "Webdav::is_empty")]
     pub webdav: Webdav,
+    /// exe name without extension -> key that copies there; "" = send nothing
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub copy_keys: BTreeMap<String, String>,
     #[serde(default)]
     pub actions: Vec<Action>,
     #[serde(skip)]
@@ -258,6 +265,11 @@ pub fn load() -> Result<(Config, bool), String> {
     }
     let s = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
     let mut cfg: Config = toml::from_str(&s).map_err(|e| format!("settings.toml: {e}"))?;
+    for (app, keys) in &cfg.copy_keys {
+        if crate::capture::parse_keys(keys).is_none() {
+            return Err(format!("settings.toml: copy_keys: {app} = \"{keys}\" is not a valid key"));
+        }
+    }
     cfg.secrets = load_secrets();
     Ok((cfg, created))
 }

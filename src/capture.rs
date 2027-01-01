@@ -1,4 +1,5 @@
 use enigo::{Direction, Enigo, Key, Keyboard, Mouse, Settings};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::thread::sleep;
 use std::time::Duration;
@@ -34,15 +35,25 @@ enum Sel {
 /// trusted. For Code.exe only we use Ctrl+C and VS Code's clipboard metadata
 /// (`isFromEmptySelection`) to tell a real selection from a caret-only line
 /// copy. Other apps keep the UIA path unchanged.
-pub fn grab_selection() -> Option<String> {
+///
+/// Apps listed in `copy_keys` get their own copy key in place of Ctrl+C.
+pub fn grab_selection(copy_keys: &BTreeMap<String, String>) -> Option<String> {
     let uia = uia_selection();
-    if is_vscode_foreground() {
+    let app = foreground_app().unwrap_or_default();
+    if let Some((_, keys)) = copy_keys.iter().find(|(name, _)| name.to_lowercase() == app) {
+        return match uia {
+            Sel::Text(t) => Some(t),
+            _ => clipboard_grab(&parse_keys(keys)?),
+        };
+    }
+    // Stable + Insiders only; leave Cursor/VSCodium/etc. on the normal UIA path.
+    if app == "code" || app == "code - insiders" {
         return grab_vscode(uia);
     }
     match uia {
         Sel::Text(t) => Some(t),
         Sel::Empty => None,
-        Sel::Unknown => clipboard_grab(),
+        Sel::Unknown => clipboard_grab(&CTRL_C),
     }
 }
 
@@ -127,16 +138,10 @@ fn focus_looks_like_vscode_terminal() -> bool {
     }
 }
 
-fn is_vscode_foreground() -> bool {
-    let Some(path) = foreground_exe_path() else {
-        return false;
-    };
-    let Some(stem) = Path::new(&path).file_stem().and_then(|s| s.to_str()) else {
-        return false;
-    };
-    let s = stem.to_ascii_lowercase();
-    // Stable + Insiders only; leave Cursor/VSCodium/etc. on the normal UIA path.
-    s == "code" || s == "code - insiders"
+/// Lowercase exe name of the foreground app, without extension.
+fn foreground_app() -> Option<String> {
+    let path = foreground_exe_path()?;
+    Some(Path::new(&path).file_stem()?.to_str()?.to_lowercase())
 }
 
 fn foreground_exe_path() -> Option<String> {
@@ -174,7 +179,7 @@ fn vscode_editor_clipboard_grab() -> Option<String> {
         let _ = cb.clear();
     }
 
-    synth_ctrl_c()?;
+    synth_copy(&CTRL_C)?;
 
     let from_empty = clipboard_vscode_from_empty_selection();
     let text = cb.get_text().ok().filter(|t| !t.trim().is_empty());
@@ -187,18 +192,21 @@ fn vscode_editor_clipboard_grab() -> Option<String> {
     text
 }
 
-/// Simulates Ctrl+C and reads the clipboard, then restores the previous
+/// Sends the copy key and reads the clipboard, then restores the previous
 /// clipboard text. Non-text clipboard content (images, files) is left alone:
 /// it can't be cleared-and-restored, and any text read after the copy is
 /// necessarily fresh.
-fn clipboard_grab() -> Option<String> {
+fn clipboard_grab(keys: &[Key]) -> Option<String> {
+    if keys.is_empty() {
+        return None;
+    }
     let mut cb = arboard::Clipboard::new().ok()?;
     let saved = cb.get_text().ok();
     if saved.is_some() {
         let _ = cb.clear();
     }
 
-    synth_ctrl_c()?;
+    synth_copy(keys)?;
 
     let text = cb.get_text().ok().filter(|t| !t.trim().is_empty());
     if let Some(s) = saved {
@@ -207,17 +215,51 @@ fn clipboard_grab() -> Option<String> {
     text
 }
 
-fn synth_ctrl_c() -> Option<()> {
+const CTRL_C: [Key; 2] = [Key::Control, Key::Unicode('c')];
+
+/// Parses e.g. "ctrl+shift+c", "ctrl+insert" or "f20"; "" gives no keys.
+pub fn parse_keys(s: &str) -> Option<Vec<Key>> {
+    if s.trim().is_empty() {
+        return Some(Vec::new());
+    }
+    let s = s.to_lowercase();
+    let mut parts: Vec<&str> = s.split('+').map(str::trim).collect();
+    let last = parts.pop()?;
+    let mut keys = Vec::new();
+    for m in parts {
+        keys.push(match m {
+            "ctrl" => Key::Control,
+            "shift" => Key::Shift,
+            "alt" => Key::Alt,
+            "win" => Key::Meta,
+            _ => return None,
+        });
+    }
+    let mut chars = last.chars();
+    keys.push(match (chars.next()?, chars.as_str()) {
+        (c, "") => Key::Unicode(c),
+        _ if last == "insert" => Key::Insert,
+        // function keys: VK_F1 (0x70) to VK_F24
+        ('f', n) => Key::Other(0x6F + n.parse::<u32>().ok().filter(|n| (1..=24).contains(n))?),
+        _ => return None,
+    });
+    Some(keys)
+}
+
+fn synth_copy(keys: &[Key]) -> Option<()> {
     let mut enigo = Enigo::new(&Settings::default()).ok()?;
     // The user may still hold the hotkey's modifiers; release them so the
-    // synthesized Ctrl+C is not read as Ctrl+Alt+C.
+    // synthesized copy key is not read as e.g. Ctrl+Alt+C.
     for k in [Key::Alt, Key::Shift, Key::Meta, Key::Control] {
         let _ = enigo.key(k, Direction::Release);
     }
     sleep(Duration::from_millis(50));
-    let _ = enigo.key(Key::Control, Direction::Press);
-    let _ = enigo.key(Key::Unicode('c'), Direction::Click);
-    let _ = enigo.key(Key::Control, Direction::Release);
+    for k in keys {
+        let _ = enigo.key(*k, Direction::Press);
+    }
+    for k in keys.iter().rev() {
+        let _ = enigo.key(*k, Direction::Release);
+    }
     sleep(Duration::from_millis(150));
     Some(())
 }
